@@ -141,20 +141,61 @@
       .catch(function () { return null; });
   }
 
+  // Small built-in table so the common Egyptian fields resolve instantly and offline.
+  var AIRPORTS = {
+    HECA: { name: 'Cairo Intl', lat: 30.1219, lon: 31.4056 },
+    HEAX: { name: 'Alexandria Intl', lat: 31.1839, lon: 29.9489 },
+    HEGN: { name: 'Hurghada Intl', lat: 27.1783, lon: 33.7994 },
+    HESH: { name: 'Sharm el-Sheikh Intl', lat: 27.9773, lon: 34.3947 },
+    HESG: { name: 'Sohag Intl', lat: 26.3428, lon: 31.7428 },
+    HEAR: { name: 'El Arish Intl', lat: 31.0733, lon: 33.8358 },
+    HEBL: { name: 'Abu Simbel', lat: 22.3759, lon: 31.6117 },
+    HEAW: { name: 'El Alamein Intl', lat: 30.9264, lon: 28.4608 },
+    HEAT: { name: 'Asyut Intl', lat: 27.0465, lon: 31.0119 },
+    HEBA: { name: 'Borg el Arab', lat: 30.9177, lon: 29.6964 },
+    HEPS: { name: 'Port Said', lat: 31.2794, lon: 32.2401 },
+    HEMA: { name: 'Marsa Alam Intl', lat: 25.5571, lon: 34.5837 },
+    HESN: { name: 'Aswan Intl', lat: 23.9644, lon: 32.8200 },
+    HETB: { name: 'Taba Intl', lat: 29.5878, lon: 34.7781 },
+    HEOC: { name: 'October', lat: 29.8122, lon: 30.8244 },
+    HEAL: { name: 'El Alamein (military)', lat: 30.9272, lon: 28.4653 },
+    HEGR: { name: 'El Gora', lat: 31.0686, lon: 34.1294 },
+    HEKG: { name: 'El Kharga', lat: 25.4736, lon: 30.5908 },
+    HEDK: { name: 'Dakhla', lat: 25.4117, lon: 29.0031 },
+    HEFN: { name: 'Faiyum', lat: 29.3567, lon: 30.8728 },
+    HEMM: { name: 'Marsa Matruh', lat: 31.3253, lon: 27.2217 },
+    HESW: { name: 'Siwa', lat: 29.3458, lon: 25.5067 },
+    HEBR: { name: 'Shark el-Owainat', lat: 24.2833, lon: 29.1167 },
+    HEAZ: { name: 'Almaza (military)', lat: 30.0919, lon: 31.3600 },
+    OBBI: { name: 'Bahrain Intl', lat: 26.2708, lon: 50.6336 },
+    OERK: { name: 'Riyadh King Khalid', lat: 24.9576, lon: 46.6988 },
+    OEJN: { name: 'Jeddah King Abdulaziz', lat: 21.6796, lon: 39.1565 },
+    OMDB: { name: 'Dubai Intl', lat: 25.2528, lon: 55.3644 },
+    OMAA: { name: 'Abu Dhabi Intl', lat: 24.4330, lon: 54.6511 },
+    OTHH: { name: 'Doha Hamad', lat: 25.2731, lon: 51.6081 },
+    OKBK: { name: 'Kuwait Intl', lat: 29.2266, lon: 47.9689 },
+    LTFM: { name: 'Istanbul', lat: 41.2753, lon: 28.7519 },
+    LGAV: { name: 'Athens', lat: 37.9364, lon: 23.9445 },
+    LGRP: { name: 'Rhodes', lat: 36.4054, lon: 28.0862 },
+    HLLT: { name: 'Tripoli', lat: 32.6635, lon: 13.1590 },
+    HSSK: { name: 'Khartoum', lat: 15.5895, lon: 32.5532 },
+    LIRF: { name: 'Rome Fiumicino', lat: 41.8003, lon: 12.2389 },
+    EGLL: { name: 'London Heathrow', lat: 51.4700, lon: -0.4543 },
+    LFPG: { name: 'Paris CDG', lat: 49.0097, lon: 2.5479 }
+  };
+
   function lookupAirport(icao) {
     if (!/^[A-Za-z]{4}$/.test(icao)) return Promise.resolve(null);
     var key = icao.toUpperCase();
+    if (AIRPORTS[key]) return Promise.resolve({ icao: key, name: AIRPORTS[key].name, lat: AIRPORTS[key].lat, lon: AIRPORTS[key].lon });
     if (airportCache[key]) return Promise.resolve(airportCache[key]);
-    return fetch('https://api.adsbdb.com/v0/airport/' + key, { signal: timeout(8000) })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (j) {
-        var a = j && j.response && j.response.airport;
-        if (!a) return null;
-        var res = { icao: a.icao_code, iata: a.iata_code, name: a.name, lat: a.latitude, lon: a.longitude, country: a.country_name };
-        airportCache[key] = res; saveCaches();
-        return res;
-      })
-      .catch(function () { return null; });
+    var url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(key + ' airport');
+    return fetchJson(url, 9000).then(function (arr) {
+      if (!arr || !arr.length) return null;
+      var res = { icao: key, name: arr[0].display_name ? arr[0].display_name.split(',')[0] : key, lat: parseFloat(arr[0].lat), lon: parseFloat(arr[0].lon) };
+      airportCache[key] = res; saveCaches();
+      return res;
+    }).catch(function () { return null; });
   }
 
   global.Feed = {
