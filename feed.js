@@ -1,7 +1,11 @@
 /* M.B Radar - data layer
-   Free ADS-B feeds, no API keys. Every provider is called through a relay chain
-   because none of them send CORS headers, so a plain browser page cannot read
-   them directly. Order: direct fetch first, then the text relay (r.jina.ai). */
+   Free ADS-B feeds, no API keys. None of the feeds send CORS headers, so a plain
+   browser page cannot read them directly. Order of attempts:
+     1. the feed itself (works if it ever adds CORS, and from same-origin tools)
+     2. text relays (r.jina.ai, allorigins, codetabs), short timeout each
+     3. the repo's own GitHub Actions snapshot (no third party, up to ~15 min old)
+     4. the last positions this device stored
+*/
 (function (global) {
   'use strict';
 
@@ -23,6 +27,16 @@
     }
   ];
 
+  var SNAPSHOT_URL = 'https://raw.githubusercontent.com/mb1749860-creator/mbradar/data/snapshot.json';
+
+  var RELAYS = [
+    function (u) { return 'https://r.jina.ai/' + u; },
+    function (u) { return 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u); },
+    function (u) { return 'https://api.codetabs.com/v1/proxy/?quest=' + encodeURIComponent(u); }
+  ];
+
+  var relaysOff = /[?&]norelay=1/.test(location.search);
+
   function today() { var d = new Date(); return d.getUTCFullYear() + '-' + (d.getUTCMonth() + 1) + '-' + d.getUTCDate(); }
 
   function budget() {
@@ -34,8 +48,6 @@
   function usedOf(id) { return budget().used[id] || 0; }
   function bump(id) { var b = budget(); b.used[id] = (b.used[id] || 0) + 1; LS.set('budget', b); }
 
-  // Provider order for the day: adsb.lol until it nears its 500/day cap,
-  // then adsb.fi carries the rest of the day.
   function providerOrder() {
     var lol = usedOf('adsblol');
     return lol < 430 ? [PROVIDERS[0], PROVIDERS[1]] : [PROVIDERS[1], PROVIDERS[0]];
@@ -56,14 +68,21 @@
   }
 
   function fetchJson(url, ms) {
-    var direct = fetch(url, { cache: 'no-store', signal: timeout(ms || 6000) })
-      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
-    return direct.catch(function () {
-      // Relay: the providers block cross-origin reads, so fall back to a text relay.
-      return fetch('https://r.jina.ai/' + url, { signal: timeout(16000) })
-        .then(function (r) { if (!r.ok) throw new Error('relay HTTP ' + r.status); return r.text(); })
-        .then(parseRelay);
-    });
+    return fetch(url, { cache: 'no-store', signal: timeout(ms || 6000) })
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .catch(function () {
+        if (relaysOff) throw new Error('relays disabled');
+        var i = 0;
+        function next() {
+          if (i >= RELAYS.length) throw new Error('relays failed');
+          var relayed = RELAYS[i++](url);
+          return fetch(relayed, { cache: 'no-store', signal: timeout(7000) })
+            .then(function (r) { if (!r.ok) throw new Error('relay ' + r.status); return r.text(); })
+            .then(parseRelay)
+            .catch(function () { return next(); });
+        }
+        return next();
+      });
   }
 
   function normalize(list) {
@@ -83,37 +102,63 @@
         vs: typeof a.baro_rate === 'number' ? a.baro_rate : (typeof a.geom_rate === 'number' ? a.geom_rate : null),
         squawk: a.squawk || '',
         lat: a.lat, lon: a.lon,
-        seen: typeof a.seen_pos === 'number' ? a.seen_pos : 0,
-        ts: Date.now()
+        seen: typeof a.seen_pos === 'number' ? a.seen_pos : 0
       });
     }
     return out;
   }
 
+  function cachePositions(aircraft, provider, ts) {
+    LS.set('last', { ts: ts, provider: provider, aircraft: aircraft.slice(0, 600) });
+  }
+  function cachedPositions() {
+    var c = LS.get('last', null);
+    if (!c || !c.aircraft || !c.aircraft.length) return null;
+    if (Date.now() - c.ts > 6 * 3600 * 1000) return null;
+    return c;
+  }
+
   var lastGood = null;
+
+  function fetchSnapshot() {
+    var url = SNAPSHOT_URL + '?t=' + Date.now();
+    return fetch(url, { cache: 'no-store', signal: timeout(8000) })
+      .then(function (r) { if (!r.ok) throw new Error('snapshot ' + r.status); return r.json(); })
+      .then(function (j) {
+        var aircraft = normalize(j.ac || []);
+        if (!aircraft.length) throw new Error('snapshot empty');
+        return { ok: true, source: 'snapshot', stale: true, aircraft: aircraft, provider: 'snapshot', ts: j.ts || Date.now() };
+      });
+  }
 
   function fetchTraffic(lat, lon, radius) {
     var order = providerOrder();
     var i = 0;
     function attempt() {
       if (i >= order.length) {
-        if (lastGood) return Promise.resolve({ ok: true, stale: true, aircraft: lastGood.aircraft, provider: lastGood.provider, ts: lastGood.ts });
-        return Promise.reject(new Error('all feeds failed'));
+        // live feeds are gone: fall back to the repo snapshot, then to this device's last positions
+        return fetchSnapshot().catch(function () {
+          var c = cachedPositions();
+          if (c) return { ok: true, source: 'cache', stale: true, aircraft: c.aircraft, provider: c.provider, ts: c.ts };
+          if (lastGood) return { ok: true, source: 'cache', stale: true, aircraft: lastGood.aircraft, provider: lastGood.provider, ts: lastGood.ts };
+          throw new Error('all feeds failed');
+        });
       }
       var p = order[i++];
       if (p.dailyLimit && usedOf(p.id) >= p.dailyLimit) return attempt();
       return fetchJson(p.url(lat, lon, radius)).then(function (json) {
         bump(p.id);
-        var list = json.ac || json.aircraft || [];
-        var aircraft = normalize(list);
-        lastGood = { aircraft: aircraft, provider: p.name, ts: Date.now() };
-        return { ok: true, stale: false, aircraft: aircraft, provider: p.name, ts: lastGood.ts, count: aircraft.length };
+        var aircraft = normalize(json.ac || json.aircraft || []);
+        var ts = Date.now();
+        lastGood = { aircraft: aircraft, provider: p.name, ts: ts };
+        cachePositions(aircraft, p.name, ts);
+        return { ok: true, source: 'live', stale: false, aircraft: aircraft, provider: p.name, ts: ts };
       }).catch(function () { return attempt(); });
     }
     return attempt();
   }
 
-  // ---- route + airport metadata (adsbdb: CORS enabled, free, 512 req/min) ----
+  // ---- route metadata (adsbdb: CORS enabled, free, 512 req/min) ----
   var routeCache = LS.get('routes', {});
   var airportCache = LS.get('airports', {});
 
@@ -131,8 +176,8 @@
         if (fr) {
           res = {
             airline: fr.airline ? fr.airline.name : '',
-            origin: fr.origin ? { icao: fr.origin.icao_code, iata: fr.origin.iata_code, name: fr.origin.municipality || fr.origin.name, country: fr.origin.country_name } : null,
-            dest: fr.destination ? { icao: fr.destination.icao_code, iata: fr.destination.iata_code, name: fr.destination.municipality || fr.destination.name, country: fr.destination.country_name } : null
+            origin: fr.origin ? { icao: fr.origin.icao_code, iata: fr.origin.iata_code, name: fr.origin.municipality || fr.origin.name } : null,
+            dest: fr.destination ? { icao: fr.destination.icao_code, iata: fr.destination.iata_code, name: fr.destination.municipality || fr.destination.name } : null
           };
         }
         routeCache[key] = res; saveCaches();
@@ -141,7 +186,7 @@
       .catch(function () { return null; });
   }
 
-  // Small built-in table so the common Egyptian fields resolve instantly and offline.
+  // Small built-in table so the Egyptian fields resolve instantly and offline.
   var AIRPORTS = {
     HECA: { name: 'Cairo Intl', lat: 30.1219, lon: 31.4056 },
     HEAX: { name: 'Alexandria Intl', lat: 31.1839, lon: 29.9489 },
@@ -158,7 +203,6 @@
     HESN: { name: 'Aswan Intl', lat: 23.9644, lon: 32.8200 },
     HETB: { name: 'Taba Intl', lat: 29.5878, lon: 34.7781 },
     HEOC: { name: 'October', lat: 29.8122, lon: 30.8244 },
-    HEAL: { name: 'El Alamein (military)', lat: 30.9272, lon: 28.4653 },
     HEGR: { name: 'El Gora', lat: 31.0686, lon: 34.1294 },
     HEKG: { name: 'El Kharga', lat: 25.4736, lon: 30.5908 },
     HEDK: { name: 'Dakhla', lat: 25.4117, lon: 29.0031 },
@@ -166,7 +210,7 @@
     HEMM: { name: 'Marsa Matruh', lat: 31.3253, lon: 27.2217 },
     HESW: { name: 'Siwa', lat: 29.3458, lon: 25.5067 },
     HEBR: { name: 'Shark el-Owainat', lat: 24.2833, lon: 29.1167 },
-    HEAZ: { name: 'Almaza (military)', lat: 30.0919, lon: 31.3600 },
+    HEAZ: { name: 'Almaza', lat: 30.0919, lon: 31.3600 },
     OBBI: { name: 'Bahrain Intl', lat: 26.2708, lon: 50.6336 },
     OERK: { name: 'Riyadh King Khalid', lat: 24.9576, lon: 46.6988 },
     OEJN: { name: 'Jeddah King Abdulaziz', lat: 21.6796, lon: 39.1565 },
@@ -205,6 +249,7 @@
     budget: budget,
     usedOf: usedOf,
     providers: PROVIDERS,
+    cachedPositions: cachedPositions,
     lastGood: function () { return lastGood; }
   };
 })(window);
