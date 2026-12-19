@@ -24,7 +24,9 @@
       aviation: 'أسماء الحقول بالإنجليزي', rate: 'تحديث كل', sec: 'ثانية', budget: 'استهلاك اليوم',
       sources: 'البيانات: adsb.lol و adsb.fi (ADS-B مجاني). المسارات: adsbdb. الشارت: AIP مصر ENR 6-1 (2025).',
       hint: 'اضغط على أي طائرة لعرض بياناتها', following: 'تتبّع',
-      planesNear: 'طائرات حول', selectPlane: 'اختر طائرة من القائمة'
+      planesNear: 'طائرات حول', selectPlane: 'اختر طائرة من القائمة',
+      snapshot: 'لقطة محفوظة', cache: 'آخر مواقع محفوظة على الجهاز', source: 'المصدر',
+      staleNote: 'ليست مباشرة', routeSearching: 'جارٍ البحث عن المسار…'
     },
     en: {
       subtitle: 'Live flight radar',
@@ -42,7 +44,9 @@
       aviation: 'English aviation labels', rate: 'Refresh every', sec: 's', budget: "Today's usage",
       sources: 'Data: adsb.lol and adsb.fi (free ADS-B). Routes: adsbdb. Chart: Egypt AIP ENR 6-1 (2025).',
       hint: 'Tap any aircraft to see its details', following: 'Following',
-      planesNear: 'Aircraft near', selectPlane: 'Pick an aircraft from the list'
+      planesNear: 'Aircraft near', selectPlane: 'Pick an aircraft from the list',
+      snapshot: 'saved snapshot', cache: 'last positions on this device', source: 'Source',
+      staleNote: 'not live', routeSearching: 'Looking up the route…'
     }
   };
 
@@ -96,6 +100,30 @@
     if (el('hint').dataset.keep !== '1') el('hint').textContent = t('hint');
   }
 
+  var stateSource = { source: 'live', provider: '', ts: null };
+
+  function clockOf(ts) {
+    if (!ts) return '—';
+    var d = new Date(ts);
+    return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+
+  function sourceLabel(source, provider, ts) {
+    if (source === 'snapshot') return t('snapshot') + ' ' + clockOf(ts);
+    if (source === 'cache') return t('cache') + ' ' + clockOf(ts);
+    return provider || '';
+  }
+
+  function updateFeedState() {
+    var elx = el('feedState');
+    if (!elx) return;
+    var s = stateSource;
+    var parts = [t('source') + ': ' + sourceLabel(s.source, s.provider, s.ts)];
+    if (s.ts) parts.push(t('updated') + ' ' + fmtAge(s.ts));
+    if (s.source === 'snapshot' || s.source === 'cache') parts.push(t('staleNote'));
+    elx.textContent = parts.join(' · ');
+  }
+
   function updateBudget() {
     var b = Feed.budget();
     var parts = Feed.providers.map(function (p) {
@@ -110,7 +138,7 @@
     el('btnRefresh').classList.toggle('spin', !!on);
   }
 
-  function status(count, provider, ts, stale, error) {
+  function status(count, provider, ts, stale, error, source) {
     var bar = el('statusbar'), txt = el('statusText'), meta = el('statusMeta');
     bar.classList.toggle('err', !!error);
     bar.classList.toggle('stale', !!stale && !error);
@@ -122,8 +150,11 @@
       meta.textContent = ts ? t('updated') + ' ' + fmtAge(ts) : '';
     } else {
       txt.textContent = count + ' ' + t('aircraft') + ' · ' + t('updated') + ' ' + fmtAge(ts);
-      meta.textContent = provider ? provider : '';
+      meta.textContent = sourceLabel(source, provider, ts);
+      bar.classList.toggle('stale', source === 'snapshot' || source === 'cache');
     }
+    stateSource = { source: source, provider: provider, ts: ts };
+    updateFeedState();
     updateBudget();
   }
 
@@ -164,7 +195,7 @@
       box.innerHTML = '<span style="color:#93a7c0">' + t('routeUnknown') + '</span>' +
         '<span class="rlab">' + t('routeNote') + '</span>';
     } else {
-      box.innerHTML = '<span style="color:#93a7c0">…</span>';
+      box.innerHTML = '<span style="color:#93a7c0">' + t('routeSearching') + '</span>';
     }
   }
 
@@ -396,7 +427,8 @@
     syncToggles();
 
     setInterval(function () {
-      if (App.state.lastUpdate && !App.state.error) status(App.aircraftCount(), App.state.provider, App.state.lastUpdate, App.state.stale, false);
+      if (App.state.lastUpdate && !App.state.error) status(App.aircraftCount(), App.state.provider, App.state.lastUpdate, App.state.stale, false, App.state.source);
+      updateFeedState();
       if (App.state.selected) refreshDetail();
     }, 1000);
 
