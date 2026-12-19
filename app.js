@@ -277,7 +277,22 @@
     polling = true;
     var region = nextRegion();
     UI.setRefreshing(true);
+    var settled = false;
+    // If the live feeds are slow, show the repo snapshot after 2.5 s instead of a blank map.
+    var snapTimer = setTimeout(function () {
+      if (settled) return;
+      Feed.fetchSnapshot().then(function (res) {
+        if (settled || !res.aircraft.length) return;
+        merge(res.aircraft);
+        state.lastUpdate = res.ts;
+        state.provider = 'snapshot';
+        state.source = 'snapshot';
+        state.stale = true;
+        UI.status(aircraftCount(), 'snapshot', res.ts, true, false, 'snapshot');
+      }).catch(function () {});
+    }, 2500);
     return Feed.fetchTraffic(region.lat, region.lon, state.radius).then(function (res) {
+      settled = true; clearTimeout(snapTimer);
       merge(res.aircraft);
       state.lastUpdate = res.ts;
       state.provider = res.provider;
@@ -287,6 +302,7 @@
       UI.status(aircraftCount(), res.provider, res.ts, res.stale, false, state.source);
       UI.refreshDetail();
     }).catch(function () {
+      settled = true; clearTimeout(snapTimer);
       state.error = true;
       state.source = 'error';
       UI.status(aircraftCount(), '', state.lastUpdate, state.stale, true, 'error');
@@ -384,7 +400,7 @@
     altColor: altColor,
     setChartLayer: function (on) {
       if (on && !chartLayer) {
-        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=9', [[21.64, 22.47], [35.28, 39.16]], {
+        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=10', [[21.64, 22.47], [35.28, 39.16]], {
           opacity: 0.55, interactive: false, className: 'chart-overlay'
         });
       }
