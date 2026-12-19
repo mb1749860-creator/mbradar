@@ -107,3 +107,6 @@ select{background:rgba(255,255,255,.06);border:1px solid var(--line);border-radi
 .plane-label{font-size:10px;color:#cfe0f2;direction:ltr;text-shadow:0 1px 3px #000,0 0 6px #000;white-space:nowrap}
 .chart-label{font-size:9.5px;color:#9fc4e8;direction:ltr;text-shadow:0 1px 2px #000;white-space:nowrap;opacity:.9}
 .point-dot{width:5px;height:5px;border-radius:50%;background:#7fb6e8;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+.leaflet-tooltip.chart-label{background:transparent;border:0;box-shadow:none;padding:0;color:#a8c8e8;
+  font-size:9.5px;direction:ltr;text-shadow:0 1px 2px #000,0 0 4px #000;opacity:.95}
+.leaflet-tooltip.chart-label::before{display:none}
