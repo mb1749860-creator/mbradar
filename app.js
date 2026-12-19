@@ -120,6 +120,7 @@
       }
 
       var entries = Object.keys(state.aircraft);
+      var labelBoxes = [];
       for (var k = 0; k < entries.length; k++) {
         var p = state.aircraft[entries[k]];
         if (p.pos == null) continue;
@@ -155,13 +156,25 @@
           ctx.stroke();
         }
 
-        if (state.opts.labels && zoom >= 6 && p.cs) {
-          ctx.globalAlpha = Math.min(1, alpha + 0.1);
-          ctx.font = '10px -apple-system,Segoe UI,Arial';
-          ctx.fillStyle = sel ? '#ffffff' : 'rgba(207,224,242,.92)';
-          ctx.textAlign = 'center';
-          ctx.fillText(p.cs, cpt.x, cpt.y - size - 5);
-          ctx.globalAlpha = 1;
+        if ((state.opts.labels && zoom >= 7) || sel) {
+          if (p.cs) {
+            var w = ctx.measureText(p.cs).width;
+            var box = { x0: cpt.x - w / 2 - 2, x1: cpt.x + w / 2 + 2, y0: cpt.y - size - 16, y1: cpt.y - size - 4 };
+            var hit = false;
+            for (var bi = 0; bi < labelBoxes.length; bi++) {
+              var b = labelBoxes[bi];
+              if (box.x0 < b.x1 && box.x1 > b.x0 && box.y0 < b.y1 && box.y1 > b.y0) { hit = true; break; }
+            }
+            if (!hit || sel) {
+              labelBoxes.push(box);
+              ctx.globalAlpha = Math.min(1, alpha + 0.1);
+              ctx.font = '10px -apple-system,Segoe UI,Arial';
+              ctx.fillStyle = sel ? '#ffffff' : 'rgba(207,224,242,.92)';
+              ctx.textAlign = 'center';
+              ctx.fillText(p.cs, cpt.x, cpt.y - size - 5);
+              ctx.globalAlpha = 1;
+            }
+          }
         }
       }
     }
@@ -281,10 +294,11 @@
       worldCopyJump: true,
       preferCanvas: true
     });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      subdomains: 'abcd', maxZoom: 12, minZoom: 3,
-      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 13, minZoom: 3,
+      attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
+    tiles.getContainer().classList.add('dark-tiles');
 
     planesLayer = new PlanesLayer();
     map.addLayer(planesLayer);
