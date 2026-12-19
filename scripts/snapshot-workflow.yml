@@ -1,0 +1,53 @@
+name: adsb snapshot
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: snapshot
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch ADS-B over Egypt
+        run: |
+          python3 - <<'PY'
+          import json, urllib.request, time
+          centers = [(31.2, 29.9), (27.0, 31.0), (26.5, 34.3), (25.5, 27.0)]
+          ac = {}
+          ok = 0
+          for la, lo in centers:
+              url = f"https://api.adsb.lol/v2/point/{la}/{lo}/250"
+              try:
+                  req = urllib.request.Request(url, headers={'User-Agent': 'mbradar-snapshot/1.0'})
+                  with urllib.request.urlopen(req, timeout=25) as r:
+                      d = json.load(r)
+                  for a in d.get('ac', []):
+                      if a.get('lat') is not None and a.get('lon') is not None:
+                          ac[a['hex']] = a
+                  ok += 1
+              except Exception as e:
+                  print('fail', url, e)
+              time.sleep(1.2)
+          json.dump({'ts': int(time.time() * 1000), 'source': 'adsb.lol', 'regions': ok,
+                     'ac': list(ac.values())}, open('snapshot.json', 'w'), separators=(',', ':'))
+          print('aircraft', len(ac), 'regions', ok)
+          PY
+      - name: Publish to the data branch
+        run: |
+          set -e
+          mkdir publish && cd publish
+          git init -q
+          git config user.name "mbradar snapshot"
+          git config user.email "actions@users.noreply.github.com"
+          cp ../snapshot.json .
+          git add snapshot.json
+          git commit -qm "snapshot $(date -u +%FT%TZ)"
+          git push -q --force "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" HEAD:data
