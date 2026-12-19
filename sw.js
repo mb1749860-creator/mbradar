@@ -1,5 +1,5 @@
-/* M.B Radar app shell cache. Live traffic is never cached. */
-var CACHE = 'mbradar-v1';
+/* M.B Radar app shell. Live traffic is never cached. */
+var CACHE = 'mbradar-v3';
 var SHELL = [
   './', 'index.html', 'styles.css', 'app.js', 'feed.js', 'ui.js',
   'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/images/marker-icon.png',
@@ -17,12 +17,11 @@ self.addEventListener('activate', function (e) {
 });
 self.addEventListener('fetch', function (e) {
   var url = new URL(e.request.url);
-  if (url.origin !== location.origin) return;
-  e.respondWith(caches.match(e.request).then(function (hit) {
-    return hit || fetch(e.request).then(function (res) {
-      var copy = res.clone();
-      caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
-      return res;
-    });
-  }));
+  if (url.origin !== location.origin || e.request.method !== 'GET') return;
+  // network first so a new build shows up immediately; cache is the offline fallback
+  e.respondWith(fetch(e.request).then(function (res) {
+    var copy = res.clone();
+    caches.open(CACHE).then(function (c) { c.put(e.request, copy); });
+    return res;
+  }).catch(function () { return caches.match(e.request); }));
 });
