@@ -26,7 +26,8 @@
       hint: 'اضغط على أي طائرة لعرض بياناتها', following: 'تتبّع',
       planesNear: 'طائرات حول', selectPlane: 'اختر طائرة من القائمة',
       snapshot: 'لقطة محفوظة', cache: 'آخر مواقع محفوظة على الجهاز', source: 'المصدر',
-      staleNote: 'ليست مباشرة', routeSearching: 'جارٍ البحث عن المسار…', lastSeen: 'آخر إشارة'
+      staleNote: 'ليست مباشرة', routeSearching: 'جارٍ البحث عن المسار…', lastSeen: 'آخر إشارة',
+      tapRetry: 'اضغط للتحديث', offlineHint: 'تعذر الوصول إلى بيانات الطيران — اضغط هنا للمحاولة مرة أخرى'
     },
     en: {
       subtitle: 'Live flight radar',
@@ -46,7 +47,8 @@
       hint: 'Tap any aircraft to see its details', following: 'Following',
       planesNear: 'Aircraft near', selectPlane: 'Pick an aircraft from the list',
       snapshot: 'saved snapshot', cache: 'last positions on this device', source: 'Source',
-      staleNote: 'not live', routeSearching: 'Looking up the route…', lastSeen: 'LAST SEEN'
+      staleNote: 'not live', routeSearching: 'Looking up the route…', lastSeen: 'LAST SEEN',
+      tapRetry: 'tap to refresh', offlineHint: 'Flight data unreachable - tap here to try again'
     }
   };
 
@@ -144,7 +146,12 @@
     bar.classList.toggle('stale', !!stale && !error);
     if (error) {
       txt.textContent = t('offline');
-      meta.textContent = ts ? t('updated') + ' ' + fmtAge(ts) : '';
+      meta.textContent = t('tapRetry');
+      var h = el('hint');
+      h.classList.remove('hidden');
+      h.dataset.keep = '1';
+      h.textContent = t('offlineHint');
+      h.onclick = function () { h.classList.add('hidden'); App.poll(true); };
     } else if (!count) {
       txt.textContent = t('noPlanes');
       meta.textContent = ts ? t('updated') + ' ' + fmtAge(ts) : '';
