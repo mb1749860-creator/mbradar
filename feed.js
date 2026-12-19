@@ -27,7 +27,8 @@
     }
   ];
 
-  var SNAPSHOT_URL = 'https://raw.githubusercontent.com/mb1749860-creator/mbradar/data/snapshot.json';
+  var SNAPSHOT_URL = 'data/snapshot.json';
+  var SNAPSHOT_MAX_AGE = 90 * 60 * 1000;   // older than this is not worth showing as a fallback
 
   var RELAYS = [
     function (u) { return 'https://r.jina.ai/' + u; },
@@ -126,8 +127,10 @@
       .then(function (r) { if (!r.ok) throw new Error('snapshot ' + r.status); return r.json(); })
       .then(function (j) {
         var aircraft = normalize(j.ac || []);
+        var ts = j.ts || 0;
         if (!aircraft.length) throw new Error('snapshot empty');
-        return { ok: true, source: 'snapshot', stale: true, aircraft: aircraft, provider: 'snapshot', ts: j.ts || Date.now() };
+        if (Date.now() - ts > SNAPSHOT_MAX_AGE) throw new Error('snapshot too old');
+        return { ok: true, source: 'snapshot', stale: true, aircraft: aircraft, provider: 'snapshot', ts: ts };
       });
   }
 
