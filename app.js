@@ -336,7 +336,7 @@
     altColor: altColor,
     setChartLayer: function (on) {
       if (on && !chartLayer) {
-        chartLayer = L.imageOverlay('data/chart-overlay.webp', [[21.64, 22.47], [35.28, 39.16]], {
+        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=3', [[21.64, 22.47], [35.28, 39.16]], {
           opacity: 0.55, interactive: false, className: 'chart-overlay'
         });
       }
