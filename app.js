@@ -331,8 +331,10 @@
       worldCopyJump: true,
       preferCanvas: true
     });
+    var blank = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     var tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 13, minZoom: 3,
+      maxZoom: 13, minZoom: 3, keepBuffer: 4, updateWhenIdle: false,
+      errorTileUrl: blank,
       attribution: '&copy; OpenStreetMap contributors'
     }).addTo(map);
     tiles.getContainer().classList.add('dark-tiles');
@@ -382,7 +384,7 @@
     altColor: altColor,
     setChartLayer: function (on) {
       if (on && !chartLayer) {
-        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=8', [[21.64, 22.47], [35.28, 39.16]], {
+        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=9', [[21.64, 22.47], [35.28, 39.16]], {
           opacity: 0.55, interactive: false, className: 'chart-overlay'
         });
       }
