@@ -18,6 +18,7 @@ button,input,select{font-family:inherit;color:inherit}
 .leaflet-control-attribution{background:rgba(5,9,15,.72)!important;color:#7d90a8!important;font-size:10px!important;direction:ltr}
 .leaflet-control-attribution a{color:#9db3cc!important}
 .leaflet-control-zoom{display:none}
+.dark-tiles{filter:invert(1) hue-rotate(180deg) brightness(.82) contrast(.92) saturate(.55)}
 
 #topbar{position:fixed;top:0;inset-inline:0;z-index:30;display:flex;align-items:center;justify-content:space-between;
   gap:8px;padding:calc(8px + var(--safe-t)) 12px 8px;background:linear-gradient(180deg,rgba(6,11,19,.96),rgba(6,11,19,.72) 70%,rgba(6,11,19,0));}
