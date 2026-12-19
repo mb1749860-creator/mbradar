@@ -26,7 +26,7 @@
       hint: 'اضغط على أي طائرة لعرض بياناتها', following: 'تتبّع',
       planesNear: 'طائرات حول', selectPlane: 'اختر طائرة من القائمة',
       snapshot: 'لقطة محفوظة', cache: 'آخر مواقع محفوظة على الجهاز', source: 'المصدر',
-      staleNote: 'ليست مباشرة', routeSearching: 'جارٍ البحث عن المسار…'
+      staleNote: 'ليست مباشرة', routeSearching: 'جارٍ البحث عن المسار…', lastSeen: 'آخر إشارة'
     },
     en: {
       subtitle: 'Live flight radar',
@@ -46,7 +46,7 @@
       hint: 'Tap any aircraft to see its details', following: 'Following',
       planesNear: 'Aircraft near', selectPlane: 'Pick an aircraft from the list',
       snapshot: 'saved snapshot', cache: 'last positions on this device', source: 'Source',
-      staleNote: 'not live', routeSearching: 'Looking up the route…'
+      staleNote: 'not live', routeSearching: 'Looking up the route…', lastSeen: 'LAST SEEN'
     }
   };
 
@@ -231,6 +231,7 @@
     g += cell(fld('brg'), brg == null ? '—' : Math.round(brg) + '°', '');
     g += cell(fld('sqk'), p.squawk || '—', '');
     g += cell(fld('reg'), p.reg || '—', '');
+    g += cell(t('lastSeen'), Math.max(0, Math.round((Date.now() - p.ts) / 1000)) + ' ' + t('seconds'), '');
     el('dGrid').innerHTML = g;
     renderAirway(p);
     updateBudget();
