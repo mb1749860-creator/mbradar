@@ -247,6 +247,7 @@
 
   global.Feed = {
     fetchTraffic: fetchTraffic,
+    fetchSnapshot: fetchSnapshot,
     lookupRoute: lookupRoute,
     lookupAirport: lookupAirport,
     budget: budget,
