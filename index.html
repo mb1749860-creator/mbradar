@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<title>M.B Radar</title>
+<meta name="description" content="Live flight radar over Egypt. Made by Mohamed Belal.">
+<meta name="theme-color" content="#0a1220">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="M.B Radar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="map" aria-label="map"></div>
+
+<header id="topbar">
+  <div class="brand">
+    <div class="logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.3" opacity=".55"/><circle cx="12" cy="12" r="5.4" fill="none" stroke="currentColor" stroke-width="1.1" opacity=".35"/><path d="M12 3.2v2.4M12 18.4v2.4M3.2 12h2.4M18.4 12h2.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".6"/><path d="M12 7.6l2.9 8.1-2.9-1.9-2.9 1.9z" fill="currentColor"/></svg>
+    </div>
+    <div class="titles">
+      <h1>M.B Radar</h1>
+      <p id="subtitle">رادار الطيران المباشر</p>
+    </div>
+  </div>
+  <div class="actions">
+    <button id="btnSearch" class="icon-btn" title="بحث" aria-label="بحث">
+      <svg viewBox="0 0 24 24" width="20" height="20"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16 16l4.2 4.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+    <button id="btnLayers" class="icon-btn" title="الطبقات" aria-label="الطبقات">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 4l8 4.2-8 4.2-8-4.2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 12.6l8 4.2 8-4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 16.6l8 4.2 8-4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="btnRefresh" class="icon-btn" title="تحديث" aria-label="تحديث">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.6-5.9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M20 3.6v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button id="btnLang" class="icon-btn lang" title="اللغة" aria-label="language">EN</button>
+  </div>
+</header>
+
+<div id="statusbar">
+  <span id="statusText">…</span>
+  <span id="statusMeta"></span>
+</div>
+
+<div id="searchpanel" class="panel hidden">
+  <div class="searchrow">
+    <input id="searchInput" type="search" placeholder="كول ساين أو تسجيل أو نوع" autocomplete="off" spellcheck="false">
+    <button id="searchClose" class="icon-btn" aria-label="إغلاق">✕</button>
+  </div>
+  <div class="searchrow small">
+    <input id="airportInput" type="text" placeholder="كود مطار ICAO (HECA)" maxlength="4" autocomplete="off" spellcheck="false">
+    <button id="airportGo" class="mini-btn">اذهب</button>
+  </div>
+  <div id="searchResults" class="results"></div>
+</div>
+
+<div id="layerspanel" class="panel hidden">
+  <label class="row"><span id="lblChart">شارت المطارات والخطوط (AIP)</span><input id="tgChart" type="checkbox"></label>
+  <label class="row"><span id="lblPoints">نقاط التقارير</span><input id="tgPoints" type="checkbox"></label>
+  <label class="row"><span id="lblTrails">مسارات الطائرات</span><input id="tgTrails" type="checkbox"></label>
+  <label class="row"><span id="lblLabels">أسماء الطائرات على الخريطة</span><input id="tgLabels" type="checkbox"></label>
+  <label class="row"><span id="lblAviation">أسماء الحقول بالإنجليزي</span><input id="tgAviation" type="checkbox"></label>
+  <div class="row col">
+    <span id="lblRate">تحديث كل</span>
+    <select id="selRate">
+      <option value="15">15 ثانية</option>
+      <option value="20" selected>20 ثانية</option>
+      <option value="30">30 ثانية</option>
+      <option value="60">60 ثانية</option>
+    </select>
+  </div>
+  <div id="budgetInfo" class="budget"></div>
+  <div class="sources" id="sourcesBlock"></div>
+</div>
+
+<aside id="detail" class="hidden" aria-live="polite">
+  <div class="dhead">
+    <div>
+      <div id="dCallsign" class="cs">—</div>
+      <div id="dSub" class="sub">—</div>
+    </div>
+    <button id="dClose" class="icon-btn" aria-label="إغلاق">✕</button>
+  </div>
+  <div id="dRoute" class="route"></div>
+  <div id="dGrid" class="grid"></div>
+  <div id="dAirway" class="airway"></div>
+  <div class="dactions">
+    <button id="dFollow" class="mini-btn">تتبّع</button>
+    <button id="dCenter" class="mini-btn">توسيط</button>
+  </div>
+</aside>
+
+<div id="hint" class="hint hidden"></div>
+
+<footer id="credit">Made by Mohamed Belal</footer>
+
+<script src="vendor/leaflet.js"></script>
+<script src="feed.js"></script>
+<script src="app.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
