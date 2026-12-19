@@ -22,6 +22,40 @@
 
   var map, planesLayer, chartLayer = null, pointsLayer = null;
 
+  // Egypt is about 720 nm tall, further than one 250 nm query reaches, so the
+  // app cycles through overlapping regions and keeps what it already has.
+  var REGIONS = [
+    { lat: 31.2, lon: 29.9 },   // Alexandria / Delta / Cairo
+    { lat: 28.0, lon: 31.0 },   // Middle Egypt
+    { lat: 26.0, lon: 34.0 },   // Red Sea / Sinai south
+    { lat: 23.5, lon: 32.5 }    // Aswan / far south
+  ];
+  var regionIdx = 0;
+
+  function nextRegion() {
+    var c = map ? map.getCenter() : null;
+    if (c) {
+      var best = 0, bestD = 1e9;
+      for (var i = 0; i < REGIONS.length; i++) {
+        var d = Math.hypot(REGIONS[i].lat - c.lat, (REGIONS[i].lon - c.lng) * 0.87);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      // if the map is looking at one region, keep asking for that one most of the time
+      if (bestD < 3 && (regionIdx % 3 !== 2)) return REGIONS[best];
+    }
+    var r = REGIONS[regionIdx % REGIONS.length];
+    regionIdx++;
+    return r;
+  }
+
+  // Simple top-down aeroplane silhouette, drawn from scratch (nose at y=-1).
+  var PLANE_PATH = [
+    [0, -1.0], [0.10, -0.62], [0.10, -0.28], [0.95, 0.18], [0.95, 0.34],
+    [0.11, 0.16], [0.11, 0.52], [0.34, 0.70], [0.34, 0.82], [0, 0.72],
+    [-0.34, 0.82], [-0.34, 0.70], [-0.11, 0.52], [-0.11, 0.16], [-0.95, 0.34],
+    [-0.95, 0.18], [-0.10, -0.28], [-0.10, -0.62]
+  ];
+
   function altColor(ft) {
     if (ft == null) return '#8fa4bd';
     if (ft < 3000) return '#ff9f45';
@@ -127,7 +161,7 @@
         var cpt = m.latLngToContainerPoint([p.pos.lat, p.pos.lon]);
         if (cpt.x < -60 || cpt.y < -60 || cpt.x > m.getSize().x + 60 || cpt.y > m.getSize().y + 60) continue;
         var sel = state.selected === p.hex;
-        var size = sel ? 13 : (zoom >= 9 ? 11 : zoom >= 7 ? 9.5 : 8);
+        var size = sel ? 15 : (zoom >= 9 ? 13 : zoom >= 7 ? 11 : 9.5);
         var age = (now - p.ts) / 1000;
         var alpha = age > 90 ? 0.35 : age > 45 ? 0.65 : 1;
 
@@ -136,15 +170,16 @@
         ctx.rotate((p.trk || 0) * Math.PI / 180);
         ctx.globalAlpha = alpha;
         ctx.beginPath();
-        ctx.moveTo(0, -size);
-        ctx.lineTo(size * 0.62, size * 0.72);
-        ctx.lineTo(0, size * 0.34);
-        ctx.lineTo(-size * 0.62, size * 0.72);
+        PLANE_PATH.forEach(function (pt, i) {
+          var x = pt[0] * size, y = pt[1] * size;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
         ctx.closePath();
         ctx.fillStyle = altColor(p.alt);
         ctx.fill();
-        ctx.lineWidth = sel ? 2 : 0.8;
-        ctx.strokeStyle = sel ? '#ffffff' : 'rgba(0,0,0,.55)';
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = sel ? 1.8 : 0.9;
+        ctx.strokeStyle = sel ? '#ffffff' : 'rgba(3,8,15,.85)';
         ctx.stroke();
         ctx.restore();
 
@@ -240,9 +275,9 @@
     if (polling) return Promise.resolve();
     if (!force && document.hidden) return Promise.resolve();
     polling = true;
-    var c = state.center;
+    var region = nextRegion();
     UI.setRefreshing(true);
-    return Feed.fetchTraffic(c.lat, c.lon, state.radius).then(function (res) {
+    return Feed.fetchTraffic(region.lat, region.lon, state.radius).then(function (res) {
       merge(res.aircraft);
       state.lastUpdate = res.ts;
       state.provider = res.provider;
@@ -347,7 +382,7 @@
     altColor: altColor,
     setChartLayer: function (on) {
       if (on && !chartLayer) {
-        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=6', [[21.64, 22.47], [35.28, 39.16]], {
+        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=7', [[21.64, 22.47], [35.28, 39.16]], {
           opacity: 0.55, interactive: false, className: 'chart-overlay'
         });
       }
