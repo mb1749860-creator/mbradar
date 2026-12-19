@@ -247,12 +247,14 @@
       state.lastUpdate = res.ts;
       state.provider = res.provider;
       state.stale = !!res.stale;
+      state.source = res.source || 'live';
       state.error = false;
-      UI.status(aircraftCount(), res.provider, res.ts, res.stale, false);
+      UI.status(aircraftCount(), res.provider, res.ts, res.stale, false, state.source);
       UI.refreshDetail();
     }).catch(function () {
       state.error = true;
-      UI.status(aircraftCount(), '', state.lastUpdate, state.stale, true);
+      state.source = 'error';
+      UI.status(aircraftCount(), '', state.lastUpdate, state.stale, true, 'error');
     }).then(function () {
       polling = false;
       UI.setRefreshing(false);
@@ -303,6 +305,15 @@
     planesLayer = new PlanesLayer();
     map.addLayer(planesLayer);
 
+    // first paint: whatever this device saw last time, then refresh
+    var cached = Feed.cachedPositions();
+    if (cached) {
+      merge(cached.aircraft);
+      state.lastUpdate = cached.ts;
+      state.source = 'cache';
+      UI.status(aircraftCount(), cached.provider, cached.ts, true, false, 'cache');
+    }
+
     map.on('click', function (e) {
       var hex = nearestPlane(e.latlng);
       if (hex) selectPlane(hex); else { state.selected = null; UI.hideDetail(); }
@@ -336,7 +347,7 @@
     altColor: altColor,
     setChartLayer: function (on) {
       if (on && !chartLayer) {
-        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=5', [[21.64, 22.47], [35.28, 39.16]], {
+        chartLayer = L.imageOverlay('data/chart-overlay.webp?v=6', [[21.64, 22.47], [35.28, 39.16]], {
           opacity: 0.55, interactive: false, className: 'chart-overlay'
         });
       }
